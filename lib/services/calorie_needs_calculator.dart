@@ -3,14 +3,26 @@ enum BiologicalSex { male, female }
 enum BmrFormula { mifflinStJeor, revisedHarrisBenedict, katchMcArdle }
 
 class CalorieNeedsResult {
-  const CalorieNeedsResult({required this.bmr, required this.maintenance});
+  const CalorieNeedsResult({
+    required this.bmr,
+    required this.maintenance,
+    required this.minimumLossTarget,
+  });
 
   final double bmr;
   final double maintenance;
 
-  double get mildLoss => maintenance - 250;
-  double get weightLoss => maintenance - 500;
-  double get extremeLoss => maintenance - 1000;
+  final double? minimumLossTarget;
+
+  double? _lossTarget(double deficit) {
+    final minimum = minimumLossTarget;
+    final target = maintenance - deficit;
+    return minimum != null && target >= minimum ? target : null;
+  }
+
+  double? get mildLoss => _lossTarget(250);
+  double? get weightLoss => _lossTarget(500);
+  double? get extremeLoss => _lossTarget(1000);
   double get mildGain => maintenance + 250;
   double get weightGain => maintenance + 500;
   double get fastGain => maintenance + 1000;
@@ -88,7 +100,13 @@ class CalorieNeedsCalculator {
         }
         bmr = 370 + 21.6 * (1 - fat / 100) * weightKg;
     }
-    return CalorieNeedsResult(bmr: bmr, maintenance: bmr * activityFactor);
+    return CalorieNeedsResult(
+      bmr: bmr,
+      maintenance: bmr * activityFactor,
+      minimumLossTarget: age < 18
+          ? null
+          : (sex == BiologicalSex.male ? 1500 : 1200),
+    );
   }
 }
 

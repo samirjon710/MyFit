@@ -66,10 +66,12 @@ final _today = [
 
 class _Logs implements FoodLogService {
   @override
-  Future<List<FoodNutrition>> loadToday(String uid) async => _today;
+  Future<List<FoodNutrition>> loadDay(String uid, DateTime day) async => _today;
   @override
-  Future<Map<DateTime, double>> loadCurrentWeekCalories(String uid) async {
-    final now = DateTime.now();
+  Future<Map<DateTime, double>> loadWeekCalories(
+    String uid,
+    DateTime now,
+  ) async {
     final today = DateTime(now.year, now.month, now.day);
     final monday = today.subtract(Duration(days: today.weekday - 1));
     return {
@@ -98,9 +100,6 @@ class _Logs implements FoodLogService {
           _food('Ovqat', meal, 380.0 + d.day * 9 % 120, 200),
       ],
   };
-
-  @override
-  Future<void> saveToday(String uid, List<FoodNutrition> foods) async {}
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

@@ -79,7 +79,7 @@ class MealsPage extends StatelessWidget {
     this.onDateSelected,
   });
 
-  final ValueChanged<MealType> onMealSelected;
+  final ValueChanged<MealType>? onMealSelected;
   final double dailyTarget;
   final Map<DateTime, double> weekCalories;
   final double calories;
@@ -169,7 +169,9 @@ class MealsPage extends StatelessWidget {
                     meal: entry.$2,
                     foods: mealFoods,
                     isLast: entry.$1 == MealType.values.length - 1,
-                    onAdd: () => onMealSelected(entry.$2),
+                    onAdd: onMealSelected == null
+                        ? null
+                        : () => onMealSelected!(entry.$2),
                     onRemove: onFoodRemoved,
                   );
                 }),
@@ -555,7 +557,7 @@ class _ExpandableMealTimelineItem extends StatefulWidget {
   final MealType meal;
   final List<FoodNutrition> foods;
   final bool isLast;
-  final VoidCallback onAdd;
+  final VoidCallback? onAdd;
   final ValueChanged<FoodNutrition>? onRemove;
 
   @override

@@ -420,21 +420,24 @@ class _CalorieCalculatorPageState extends State<CalorieCalculatorPage> {
   Widget _results(CalorieNeedsResult result) {
     final lossRows = [
       (context.tr('Vaznni saqlash'), result.maintenance, null),
-      (
-        context.tr('Yengil vazn tashlash'),
-        result.mildLoss,
-        '−0,25 kg / ${context.tr('hafta')}',
-      ),
-      (
-        context.tr('Vazn tashlash'),
-        result.weightLoss,
-        '−0,5 kg / ${context.tr('hafta')}',
-      ),
-      (
-        context.tr('Tez vazn tashlash'),
-        result.extremeLoss,
-        '−1 kg / ${context.tr('hafta')}',
-      ),
+      if (result.mildLoss case final target?)
+        (
+          context.tr('Yengil vazn tashlash'),
+          target,
+          '−0,25 kg / ${context.tr('hafta')}',
+        ),
+      if (result.weightLoss case final target?)
+        (
+          context.tr('Vazn tashlash'),
+          target,
+          '−0,5 kg / ${context.tr('hafta')}',
+        ),
+      if (result.extremeLoss case final target?)
+        (
+          context.tr('Tez vazn tashlash'),
+          target,
+          '−1 kg / ${context.tr('hafta')}',
+        ),
     ];
     final gainRows = [
       (
@@ -468,6 +471,16 @@ class _CalorieCalculatorPageState extends State<CalorieCalculatorPage> {
         ...lossRows.indexed.map(
           (item) => _goalCard(item.$2, highlighted: item.$1 == 0),
         ),
+        if (result.extremeLoss == null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              context.tr(
+                'Vazn tashlash variantlari yosh va minimal kaloriya chegarasiga qarab ko‘rsatiladi.',
+              ),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
         const SizedBox(height: 6),
         Material(
           color: Colors.transparent,
@@ -504,9 +517,7 @@ class _CalorieCalculatorPageState extends State<CalorieCalculatorPage> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(
-                      _showGainInfo
-                          ? LucideIcons.x
-                          : LucideIcons.trendingUp,
+                      _showGainInfo ? LucideIcons.x : LucideIcons.trendingUp,
                       color: _showGainInfo
                           ? context.appColor(Colors.white, surface: true)
                           : context.appColor(Color(0xFF2F5BEA), surface: true),
@@ -616,9 +627,7 @@ class _CalorieCalculatorPageState extends State<CalorieCalculatorPage> {
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(
-              highlighted
-                  ? LucideIcons.scale
-                  : LucideIcons.flame,
+              highlighted ? LucideIcons.scale : LucideIcons.flame,
               color: highlighted
                   ? context.appColor(Colors.white, surface: true)
                   : _green,

@@ -4,7 +4,9 @@ import '../models/food_nutrition.dart';
 import '../services/custom_food_store.dart';
 
 class CustomFoodPage extends StatefulWidget {
-  const CustomFoodPage({super.key});
+  const CustomFoodPage({super.key, this.store});
+
+  final CustomFoodStore? store;
   @override
   State<CustomFoodPage> createState() => _CustomFoodPageState();
 }
@@ -43,7 +45,7 @@ class _CustomFoodPageState extends State<CustomFoodPage> {
     };
     final food = FoodNutrition.fromMap(values);
     try {
-      await CustomFoodStore().save(food);
+      await (widget.store ?? CustomFoodStore()).save(food);
       if (mounted) Navigator.pop(context, food);
     } catch (_) {
       if (!mounted) return;

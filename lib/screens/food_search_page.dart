@@ -11,15 +11,18 @@ import 'custom_food_page.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class FoodSearchPage extends StatefulWidget {
-  const FoodSearchPage({super.key, required this.service});
+  const FoodSearchPage({super.key, required this.service, this.searchHistory});
 
   final FoodDataService service;
+  final SearchHistoryStore? searchHistory;
 
   @override
   State<FoodSearchPage> createState() => _FoodSearchPageState();
 }
 
 class _FoodSearchPageState extends State<FoodSearchPage> {
+  SearchHistoryStore get _history =>
+      widget.searchHistory ?? SearchHistoryStore.shared;
   final _query = TextEditingController();
   List<FoodNutrition> _results = const [];
   bool _loading = false;
@@ -55,7 +58,7 @@ class _FoodSearchPageState extends State<FoodSearchPage> {
   @override
   void initState() {
     super.initState();
-    SearchHistoryStore.shared.load();
+    _history.load();
   }
 
   @override
@@ -132,7 +135,7 @@ class _FoodSearchPageState extends State<FoodSearchPage> {
     );
     if (grams == null || !mounted) return;
     // Tarixda yozilgan so'rov emas, tanlangan mahsulot nomi qoladi.
-    SearchHistoryStore.shared.add(
+    _history.add(
       food.displayNameFor(Localizations.localeOf(context).languageCode),
     );
     await Future<void>.delayed(Duration.zero);
@@ -146,7 +149,7 @@ class _FoodSearchPageState extends State<FoodSearchPage> {
     return Scaffold(
       appBar: AppBar(title: Text(context.tr('Ovqat qidirish')), actions: [
         IconButton(tooltip: context.tr('Yorliqdan mahsulot qo‘shish'), icon: const Icon(LucideIcons.plus), onPressed: () async {
-          final food = await Navigator.push<FoodNutrition>(context, MaterialPageRoute(builder: (_) => const CustomFoodPage()));
+          final food = await Navigator.push<FoodNutrition>(context, MaterialPageRoute(builder: (_) => CustomFoodPage(store: widget.service.customFoodStore)));
           if (food != null && mounted) { await _select(food); }
         }),
       ]),
@@ -215,6 +218,7 @@ class _FoodSearchPageState extends State<FoodSearchPage> {
           Expanded(
             child: _query.text.trim().isEmpty
                 ? SearchHistoryPanel(
+                    store: _history,
                     onSelected: (query) {
                       _query.text = query;
                       _query.selection = TextSelection.collapsed(

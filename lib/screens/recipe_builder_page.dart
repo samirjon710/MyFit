@@ -7,6 +7,7 @@ import '../models/food_nutrition.dart';
 import '../services/custom_food_store.dart';
 import '../services/food_data_service.dart';
 import '../services/recipe_builder.dart';
+import '../services/search_history_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/food_thumbnail.dart';
@@ -16,10 +17,16 @@ import 'national_food_picker_page.dart';
 /// Lets the user assemble their own dish (e.g. "Sho‘rva") from catalogue
 /// ingredients and saves it as a reusable food.
 class RecipeBuilderPage extends StatefulWidget {
-  const RecipeBuilderPage({super.key, this.foodDataService, this.store});
+  const RecipeBuilderPage({
+    super.key,
+    this.foodDataService,
+    this.store,
+    this.searchHistory,
+  });
 
   final FoodDataService? foodDataService;
   final CustomFoodStore? store;
+  final SearchHistoryStore? searchHistory;
 
   @override
   State<RecipeBuilderPage> createState() => _RecipeBuilderPageState();
@@ -63,6 +70,7 @@ class _RecipeBuilderPageState extends State<RecipeBuilderPage> {
           meal: MealType.lunch,
           title: context.tr('Masalliq qo‘shish'),
           foodDataService: widget.foodDataService,
+          searchHistory: widget.searchHistory,
         ),
       ),
     );
@@ -142,7 +150,10 @@ class _RecipeBuilderPageState extends State<RecipeBuilderPage> {
       languageCode: _languageCode,
     );
     try {
-      await (widget.store ?? CustomFoodStore()).save(recipe);
+      await (widget.store ??
+              widget.foodDataService?.customFoodStore ??
+              CustomFoodStore())
+          .save(recipe);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -197,8 +208,15 @@ class _RecipeBuilderPageState extends State<RecipeBuilderPage> {
     final scheme = Theme.of(context).colorScheme;
     final totals = RecipeTotals.of(_ingredients);
     final cooked = _cookedGrams;
-    final weight = cooked != null && cooked > 0 ? cooked : totals.grams;
-    final per100 = weight > 0 ? totals.calories * 100 / weight : 0.0;
+    final weight =
+        cooked != null && cooked.isFinite && cooked >= 1 && cooked <= 20000
+        ? cooked
+        : totals.needsCookedWeight
+        ? null
+        : totals.grams;
+    final per100 = weight != null && weight > 0
+        ? totals.calories * 100 / weight
+        : null;
     String g(double value) => value.toStringAsFixed(value < 10 ? 1 : 0);
     return PopScope(
       canPop: !_dirty || _saving,
@@ -329,19 +347,29 @@ class _RecipeBuilderPageState extends State<RecipeBuilderPage> {
                   FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]')),
                 ],
                 decoration: InputDecoration(
-                  labelText: context.tr('Tayyor ovqat vazni (ixtiyoriy)'),
+                  labelText: context.tr(
+                    totals.needsCookedWeight
+                        ? 'Tayyor ovqat vazni'
+                        : 'Tayyor ovqat vazni (ixtiyoriy)',
+                  ),
                   suffixText: context.tr('g'),
                   helperText: context.tr(
-                    'Bo‘sh qolsa, masalliqlar yig‘indisi olinadi. Qaynatishda suv bug‘lansa, tortib kiriting.',
+                    totals.needsCookedWeight
+                        ? 'Ml bilan kiritilgan masalliq bor. Tayyor ovqatni tortib, grammini kiriting.'
+                        : 'Bo‘sh qolsa, masalliqlar yig‘indisi olinadi. Qaynatishda suv bug‘lansa, tortib kiriting.',
                   ),
                   helperMaxLines: 3,
                 ),
                 validator: (value) {
-                  if ((value ?? '').trim().isEmpty) return null;
+                  if ((value ?? '').trim().isEmpty) {
+                    return totals.needsCookedWeight
+                        ? context.tr('Majburiy maydon')
+                        : null;
+                  }
                   final parsed = _cookedGrams;
                   return parsed == null ||
                           !parsed.isFinite ||
-                          parsed <= 0 ||
+                          parsed < 1 ||
                           parsed > 20000
                       ? context.tr('1–20000 g oralig‘ida kiriting.')
                       : null;
@@ -372,22 +400,25 @@ class _RecipeBuilderPageState extends State<RecipeBuilderPage> {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          '${context.tr('kcal')} · ${g(weight)} ${context.tr('g')}',
+                          weight == null
+                              ? context.tr('kcal')
+                              : '${context.tr('kcal')} · ${g(weight)} ${context.tr('g')}',
                           style: TextStyle(
                             color: scheme.onSurfaceVariant,
                             fontSize: 13,
                           ),
                         ),
                         const Spacer(),
-                        Text(
-                          '${per100.round()} ${context.tr('kcal')} / 100 ${context.tr('g')}',
-                          key: const Key('recipe-per-100'),
-                          style: TextStyle(
-                            color: scheme.onSurface,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                        if (per100 != null)
+                          Text(
+                            '${per100.round()} ${context.tr('kcal')} / 100 ${context.tr('g')}',
+                            key: const Key('recipe-per-100'),
+                            style: TextStyle(
+                              color: scheme.onSurface,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
                       ],
                     ),
                     const SizedBox(height: 14),

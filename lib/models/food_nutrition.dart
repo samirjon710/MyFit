@@ -38,6 +38,7 @@ class FoodNutrition {
     this.confidence,
     this.hasWaterData = true,
     this.mealType,
+    this.logId,
     this.productType,
     this.ingredients,
     this.sugars = 0,
@@ -78,6 +79,7 @@ class FoodNutrition {
   final double? confidence;
   final bool hasWaterData;
   final String? mealType;
+  final String? logId;
   final String? productType;
   final String? ingredients;
   final double sugars;
@@ -238,6 +240,7 @@ class FoodNutrition {
     'confidence': confidence,
     'hasWaterData': hasWaterData,
     'mealType': mealType,
+    if (logId != null) 'logId': logId,
     'productType': productType,
     'ingredients': ingredients,
     'sugars': sugars,
@@ -283,6 +286,7 @@ class FoodNutrition {
       confidence: (map['confidence'] as num?)?.toDouble(),
       hasWaterData: map['hasWaterData'] as bool? ?? true,
       mealType: map['mealType'] as String?,
+      logId: map['logId'] as String?,
       productType: map['productType'] as String?,
       ingredients: map['ingredients'] as String?,
       sugars: (map['sugars'] as num?)?.toDouble() ?? 0,

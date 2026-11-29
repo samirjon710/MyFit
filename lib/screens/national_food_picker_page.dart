@@ -29,10 +29,12 @@ class NationalFoodPickerPage extends StatefulWidget {
     required this.meal,
     this.foodDataService,
     this.title,
+    this.searchHistory,
   });
 
   final MealType meal;
   final FoodDataService? foodDataService;
+  final SearchHistoryStore? searchHistory;
 
   /// Overrides the meal name in the app bar (e.g. when picking ingredients).
   final String? title;
@@ -44,6 +46,8 @@ class NationalFoodPickerPage extends StatefulWidget {
 class _NationalFoodPickerPageState extends State<NationalFoodPickerPage> {
   final _search = TextEditingController();
   late final FoodDataService _foodDataService;
+  SearchHistoryStore get _history =>
+      widget.searchHistory ?? SearchHistoryStore.shared;
   Timer? _debounce;
   String _query = '';
   List<FoodNutrition> _globalFoods = const [];
@@ -90,7 +94,7 @@ class _NationalFoodPickerPageState extends State<NationalFoodPickerPage> {
   void initState() {
     super.initState();
     _foodDataService = widget.foodDataService ?? FoodDataService();
-    SearchHistoryStore.shared.load();
+    _history.load();
   }
 
   @override
@@ -242,7 +246,7 @@ class _NationalFoodPickerPageState extends State<NationalFoodPickerPage> {
     );
     if (grams == null || !mounted) return;
     // Qidiruv tarixiga yozilgan so'rov emas, tanlangan mahsulot nomi tushadi.
-    SearchHistoryStore.shared.add(displayName);
+    _history.add(displayName);
     final key = _foodKey(food);
     final portion = food.forGrams(grams, localName: storedName ?? displayName);
     setState(() {
@@ -541,7 +545,7 @@ class _NationalFoodPickerPageState extends State<NationalFoodPickerPage> {
                 onPressed: () async {
                   final food = await Navigator.push<FoodNutrition>(
                     context,
-                    MaterialPageRoute(builder: (_) => const CustomFoodPage()),
+                    MaterialPageRoute(builder: (_) => CustomFoodPage(store: _foodDataService.customFoodStore)),
                   );
                   if (food != null && mounted) {
                     await _chooseGlobal(food);
@@ -638,6 +642,7 @@ class _NationalFoodPickerPageState extends State<NationalFoodPickerPage> {
             Expanded(
               child: !showResults
                   ? SearchHistoryPanel(
+                      store: _history,
                       onSelected: (query) {
                         _search.text = query;
                         _search.selection = TextSelection.collapsed(
