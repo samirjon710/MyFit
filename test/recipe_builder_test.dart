@@ -67,6 +67,30 @@ void main() {
     );
   });
 
+  test('volume ingredients require the measured finished mass', () {
+    final liquid = FoodNutrition.fromMap({
+      ..._per100('Cream', 200, 2, 3, 20).toMap(),
+      'basisUnit': 'ml',
+    }).forGrams(125);
+    final potato = _per100('Potato', 77, 2, 17, .1);
+    final ingredients = [liquid, potato];
+
+    expect(RecipeTotals.of(ingredients).grams, 100);
+    expect(
+      () => buildRecipe(name: 'Soup', ingredients: ingredients),
+      throwsArgumentError,
+    );
+
+    final soup = buildRecipe(
+      name: 'Soup',
+      ingredients: ingredients,
+      cookedWeight: 195,
+    );
+    expect(soup.ingredients, contains('Cream — 125 ml'));
+    expect(soup.servings.single.amount, 195);
+    expect(soup.calories, closeTo(327 / 1.95, 1e-6));
+  });
+
   test('common vegetables get the vegetable icon, not the fruit icon', () {
     for (final name in ['Potato, raw', 'Onions, raw', 'Carrots, raw']) {
       expect(foodCategoryIcon(_per100(name, 40, 1, 9, 0)), LucideIcons.carrot);

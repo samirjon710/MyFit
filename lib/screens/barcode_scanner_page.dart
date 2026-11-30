@@ -5,15 +5,17 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../l10n/app_localizations.dart';
 import '../models/food_nutrition.dart';
 import '../services/open_food_facts_service.dart';
+import '../services/custom_food_store.dart';
 import '../widgets/meal_type_picker.dart';
 import 'meals_page.dart';
 import 'custom_food_page.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class BarcodeScannerPage extends StatefulWidget {
-  const BarcodeScannerPage({super.key, required this.service});
+  const BarcodeScannerPage({super.key, required this.service, this.customFoodStore});
 
   final OpenFoodFactsService service;
+  final CustomFoodStore? customFoodStore;
 
   @override
   State<BarcodeScannerPage> createState() => _BarcodeScannerPageState();
@@ -309,7 +311,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage> {
                           label: Text(context.tr('Qayta skanerlash')),
                         ),
                         TextButton(onPressed: () async {
-                          final food = await Navigator.push<FoodNutrition>(context, MaterialPageRoute(builder: (_) => const CustomFoodPage()));
+                          final food = await Navigator.push<FoodNutrition>(context, MaterialPageRoute(builder: (_) => CustomFoodPage(store: widget.customFoodStore)));
                           if (food != null && mounted) { setState(() { _food = food; _error = null; }); }
                         }, child: Text(context.tr('Yorliqdan mahsulot qo‘shish'))),
                       ],

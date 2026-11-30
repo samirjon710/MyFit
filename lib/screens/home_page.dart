@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
 import '../theme/app_theme.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/profile_avatar.dart';
@@ -8,6 +12,8 @@ import '../models/user_profile.dart';
 import '../l10n/app_localizations.dart';
 import '../services/auth_service.dart';
 import '../services/calorie_api_service.dart';
+import '../services/custom_food_store.dart';
+import '../services/search_history_store.dart';
 import '../services/food_data_service.dart';
 import '../services/food_log_service.dart';
 import '../services/food_vision_service.dart';
@@ -33,6 +39,7 @@ class HomePage extends StatefulWidget {
     this.onLocaleChanged,
     this.onThemeChanged,
     this.foodLogService,
+    this.now = DateTime.now,
   });
 
   final AuthService authService;
@@ -40,21 +47,44 @@ class HomePage extends StatefulWidget {
   final ValueChanged<String>? onLocaleChanged;
   final ValueChanged<String>? onThemeChanged;
   final FoodLogService? foodLogService;
+  final DateTime Function() now;
 
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final _calorieApi = CalorieApiService();
-  late final _visionService = FoodVisionService(calorieApi: _calorieApi);
-  final _foodDataService = FoodDataService();
+  late final _visionService = FoodVisionService(
+    calorieApi: _calorieApi,
+    foodDataService: _foodDataService,
+  );
+  late final _uid = widget.authService.currentUser?.uid;
+  late final _customFoodStore = _uid != null
+      ? CustomFoodStore.forUser(_uid)
+      : CustomFoodStore();
+  late final _searchHistory = _uid != null
+      ? SearchHistoryStore.forUser(_uid)
+      : SearchHistoryStore.shared;
+  late final _foodDataService = FoodDataService(
+    customFoodStore: _customFoodStore,
+  );
   late final _foodLogService = widget.foodLogService ?? FoodLogService();
   late final _openFoodFactsService = OpenFoodFactsService(
     calorieApi: _calorieApi,
   );
   final _profileService = ProfileService();
-  final List<FoodNutrition> _foods = [];
+  List<FoodNutrition> _foods = const [];
+  late DateTime _logDay;
+  Timer? _midnightTimer;
+  int _loadVersion = 0;
+  bool _savingLog = false;
+
+  DateTime get _today {
+    final now = widget.now();
+    return DateTime(now.year, now.month, now.day);
+  }
+
   Map<DateTime, double> _weekCalories = {};
   bool _loadingLog = true;
   bool _logLoadFailed = false;
@@ -127,36 +157,61 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    _logDay = _today;
+    if (_uid != null) {
+      WidgetsBinding.instance.addObserver(this);
+      _scheduleDayCheck();
+    }
     _loadFoods();
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _midnightTimer?.cancel();
+    if (_uid != null) _searchHistory.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _scheduleDayCheck();
+  }
+
+  void _scheduleDayCheck() {
+    _midnightTimer?.cancel();
+    final today = _today;
+    final nextDay = DateTime(today.year, today.month, today.day + 1);
+    _midnightTimer = Timer(nextDay.difference(widget.now()), _scheduleDayCheck);
+    if (_logDay != today) _loadFoods();
+  }
+
   Future<void> _loadFoods() async {
+    final day = _today;
+    final loadVersion = ++_loadVersion;
     setState(() {
+      _logDay = day;
       _loadingLog = true;
       _logLoadFailed = false;
     });
-    final uid = widget.authService.currentUser?.uid;
+    final uid = _uid;
     if (uid == null) {
       setState(() => _loadingLog = false);
       return;
     }
     try {
-      final results = await Future.wait([
-        _foodLogService.loadToday(uid),
-        _foodLogService.loadCurrentWeekCalories(uid),
-      ]);
-      final foods = results[0] as List<FoodNutrition>;
-      final weekCalories = results[1] as Map<DateTime, double>;
-      if (!mounted) return;
+      final (foods, weekCalories) = await (
+        _foodLogService.loadDay(uid, day),
+        _foodLogService.loadWeekCalories(uid, day),
+      ).wait;
+      if (!mounted || loadVersion != _loadVersion) return;
       setState(() {
-        _foods
-          ..clear()
-          ..addAll(foods);
-        _weekCalories = weekCalories;
+        _foods = foods;
+        _weekCalories = {...weekCalories, day: _calories};
         _loadingLog = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || loadVersion != _loadVersion) return;
       setState(() {
         _loadingLog = false;
         _logLoadFailed = true;
@@ -164,15 +219,26 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<bool> _persistFoods() async {
-    final uid = widget.authService.currentUser?.uid;
-    if (uid == null) return false;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    setState(() => _weekCalories[today] = _calories);
+  Future<bool> _persistFoods(DateTime day, FoodLogEdit edit) async {
+    final uid = _uid;
+    if (uid == null ||
+        _savingLog ||
+        widget.authService.currentUser?.uid != uid) {
+      return false;
+    }
+    setState(() => _savingLog = true);
     try {
-      await _foodLogService.saveToday(uid, _foods);
-      return true;
+      final foods = await _foodLogService.applyEdit(uid, day, edit);
+      if (!mounted) return false;
+      if (day == _logDay && !_loadingLog && !_logLoadFailed) {
+        setState(() {
+          _foods = foods;
+          _weekCalories[day] = _calories;
+        });
+      } else {
+        await _loadFoods();
+      }
+      return mounted;
     } catch (_) {
       if (!mounted) return false;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -182,11 +248,13 @@ class _HomePageState extends State<HomePage> {
           ),
           action: SnackBarAction(
             label: context.tr('Qayta urinish'),
-            onPressed: _persistFoods,
+            onPressed: () => _persistFoods(day, edit),
           ),
         ),
       );
       return false;
+    } finally {
+      if (mounted) setState(() => _savingLog = false);
     }
   }
 
@@ -203,7 +271,17 @@ class _HomePageState extends State<HomePage> {
     final messenger = ScaffoldMessenger.of(context);
     final languageCode = Localizations.localeOf(context).languageCode;
     final food = foods.first;
-    final grams = foods.fold<double>(0, (sum, item) => sum + item.grams);
+    final portions = <String, double>{};
+    for (final item in foods) {
+      portions.update(
+        item.basisUnit,
+        (sum) => sum + item.grams,
+        ifAbsent: () => item.grams,
+      );
+    }
+    final amounts = portions.entries
+        .map((portion) => '${portion.value.round()} ${context.tr(portion.key)}')
+        .join(' + ');
     final calories = foods.fold<double>(0, (sum, item) => sum + item.calories);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
@@ -220,7 +298,7 @@ class _HomePageState extends State<HomePage> {
               ? food.displayNameFor(languageCode)
               : context.tr('{count} ta mahsulot', {'count': foods.length}),
           details:
-              '${grams.round()} ${context.tr(food.basisUnit)}  •  '
+              '$amounts  •  '
               '${calories.round()} ${context.tr('kcal')}',
           onClose: messenger.hideCurrentSnackBar,
         ),
@@ -229,63 +307,70 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _addFood() async {
+    if (_savingLog) return;
+    final day = _logDay;
     final food = await Navigator.push<FoodNutrition>(
       context,
       MaterialPageRoute(builder: (_) => FoodScanPage(service: _visionService)),
     );
-    if (food != null && mounted) {
-      setState(() => _foods.add(food));
-      final saved = await _persistFoods();
-      if (!mounted || !saved) return;
-      _showFoodAddedMessage(food);
-    }
+    if (food == null || !mounted) return;
+    final saved = await _persistFoods(day, FoodLogEdit.add([food]));
+    if (mounted && saved) _showFoodAddedMessage(food);
   }
 
   Future<void> _createRecipe() async {
     await Navigator.push<FoodNutrition>(
       context,
       MaterialPageRoute(
-        builder: (_) => RecipeBuilderPage(foodDataService: _foodDataService),
+        builder: (_) => RecipeBuilderPage(
+          foodDataService: _foodDataService,
+          store: _customFoodStore,
+          searchHistory: _searchHistory,
+        ),
       ),
     );
   }
 
   Future<void> _scanBarcode() async {
+    if (_savingLog) return;
+    final day = _logDay;
     final food = await Navigator.push<FoodNutrition>(
       context,
       MaterialPageRoute(
-        builder: (_) => BarcodeScannerPage(service: _openFoodFactsService),
+        builder: (_) => BarcodeScannerPage(
+          service: _openFoodFactsService,
+          customFoodStore: _customFoodStore,
+        ),
       ),
     );
     if (food == null || !mounted) return;
-    setState(() => _foods.add(food));
-    final saved = await _persistFoods();
-    if (!mounted || !saved) return;
-    _showFoodAddedMessage(food);
-  }
-
-  Future<void> _removeFood(int index) async {
-    setState(() => _foods.removeAt(index));
-    await _persistFoods();
+    final saved = await _persistFoods(day, FoodLogEdit.add([food]));
+    if (mounted && saved) _showFoodAddedMessage(food);
   }
 
   Future<void> _removeMealFood(FoodNutrition food) async {
-    final index = _foods.indexOf(food);
-    if (index < 0) return;
-    await _removeFood(index);
+    final id = food.logId;
+    if (id == null || _savingLog) return;
+    await _persistFoods(_logDay, FoodLogEdit.remove(id));
   }
 
   Future<void> _selectMeal(MealType meal) async {
+    if (_savingLog) return;
+    final day = _logDay;
     final foods = await Navigator.push<List<FoodNutrition>>(
       context,
-      MaterialPageRoute(builder: (_) => NationalFoodPickerPage(meal: meal)),
+      MaterialPageRoute(
+        builder: (_) => NationalFoodPickerPage(
+          meal: meal,
+          foodDataService: _foodDataService,
+          searchHistory: _searchHistory,
+        ),
+      ),
     );
     if (foods == null || foods.isEmpty || !mounted) return;
     final mealFoods = [for (final food in foods) food.withMealType(meal.name)];
-    setState(() => _foods.addAll(mealFoods));
-    final saved = await _persistFoods();
-    if (!mounted || !saved) return;
-    _showFoodsAddedMessage(mealFoods);
+    final saved = await _persistFoods(day, FoodLogEdit.add(mealFoods));
+    if (mounted && saved) _showFoodsAddedMessage(mealFoods);
   }
 
   void _openFoodHistory(DateTime day) {
@@ -339,7 +424,7 @@ class _HomePageState extends State<HomePage> {
         : _navIndex == 1
         ? MealsPage(
             onDateSelected: _openFoodHistory,
-            onMealSelected: _selectMeal,
+            onMealSelected: _savingLog ? null : _selectMeal,
             dailyTarget: _targetCalories,
             weekCalories: _weekCalories,
             calories: _calories,
@@ -348,7 +433,7 @@ class _HomePageState extends State<HomePage> {
             fat: _fat,
             fiber: _fiber,
             foods: _foods,
-            onFoodRemoved: _removeMealFood,
+            onFoodRemoved: _savingLog ? null : _removeMealFood,
           )
         : _navIndex == 2
         ? const LessonsPage()
@@ -392,17 +477,18 @@ class _HomePageState extends State<HomePage> {
             carbs: _carbs,
             fat: _fat,
             actions: [
-              _ActionCard(
-                icon: LucideIcons.scanLine,
-                accent: AppPalette.accentTeal,
-                title: context.tr('Ovqatni skanerlash'),
-                onTap: _addFood,
-              ),
+              if (!kIsWeb)
+                _ActionCard(
+                  icon: LucideIcons.scanLine,
+                  accent: AppPalette.accentTeal,
+                  title: context.tr('Ovqatni skanerlash'),
+                  onTap: _savingLog ? null : _addFood,
+                ),
               _ActionCard(
                 icon: LucideIcons.scanBarcode,
                 accent: AppPalette.accentBlue,
                 title: context.tr('Shtrix-kod skaneri'),
-                onTap: _scanBarcode,
+                onTap: _savingLog ? null : _scanBarcode,
               ),
               _ActionCard(
                 icon: LucideIcons.chefHat,
@@ -1196,7 +1282,7 @@ class _ActionCard extends StatelessWidget {
   final IconData icon;
   final Color accent;
   final String title;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {

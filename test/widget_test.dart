@@ -1404,7 +1404,11 @@ void main() {
     expect(find.textContaining('Yog‘'), findsNothing);
     expect(find.text('−0,25 kg / hafta'), findsOneWidget);
     expect(find.text('−0,5 kg / hafta'), findsOneWidget);
-    expect(find.text('−1 kg / hafta'), findsOneWidget);
+    expect(find.text('−1 kg / hafta'), findsNothing);
+    expect(
+      find.textContaining('minimal kaloriya chegarasiga'),
+      findsOneWidget,
+    );
     expect(find.textContaining('%'), findsNothing);
 
     final toggle = find.byKey(const Key('toggle-gain-info'));

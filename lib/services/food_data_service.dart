@@ -16,11 +16,13 @@ class FoodDataService {
     FoodQueryTranslator? translator,
     FatSecretService? fatSecret,
     OpenFoodFactsService? openFoodFacts,
+    CustomFoodStore? customFoodStore,
   }) : this._internal(
          client ?? http.Client(),
          translator,
          fatSecret,
          openFoodFacts,
+         customFoodStore ?? CustomFoodStore(),
        );
 
   FoodDataService._internal(
@@ -28,6 +30,7 @@ class FoodDataService {
     FoodQueryTranslator? translator,
     FatSecretService? fatSecret,
     OpenFoodFactsService? openFoodFacts,
+    this.customFoodStore,
   ) : _translator = translator ?? FoodQueryTranslator(client: _client),
       _fatSecret = fatSecret ?? FatSecretService(),
       _openFoodFacts = openFoodFacts ?? OpenFoodFactsService(client: _client);
@@ -41,6 +44,7 @@ class FoodDataService {
   );
   static const _host = 'api.nal.usda.gov';
 
+  final CustomFoodStore customFoodStore;
   final http.Client _client;
   final FoodQueryTranslator _translator;
   final FatSecretService _fatSecret;
@@ -61,7 +65,7 @@ class FoodDataService {
 
     final localFoods = [...searchUzbekFoods(trimmed, languageCode: languageCode)];
     try {
-      final customFoods = await CustomFoodStore().load().timeout(const Duration(seconds: 1));
+      final customFoods = await customFoodStore.load().timeout(const Duration(seconds: 3));
       localFoods.addAll(customFoods.where((food) => trimmed.toLowerCase().split(RegExp(r'\s+')).every(food.name.toLowerCase().contains)));
     } catch (_) {
       // A device-storage failure must not disable the public catalog.

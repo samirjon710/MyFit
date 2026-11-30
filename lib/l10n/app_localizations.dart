@@ -35,6 +35,12 @@ class AppLocalizations {
   static const _translations = <String, Map<String, String>>{
     'uz': {},
     'ru': {
+      'Tayyor ovqat vazni':
+          'Вес готового блюда',
+      'Ml bilan kiritilgan masalliq bor. Tayyor ovqatni tortib, grammini kiriting.':
+          'В рецепте есть ингредиент в мл. Взвесьте готовое блюдо и введите вес в граммах.',
+      'Vazn tashlash variantlari yosh va minimal kaloriya chegarasiga qarab ko‘rsatiladi.':
+          'Варианты снижения веса зависят от возраста и минимальной калорийности.',
       'Sizga mos sog‘lom hayot.': 'Здоровый образ жизни в вашем ритме.',
       'Profil rasmi': 'Фото профиля',
       'Profil rasmini o‘zgartirish': 'Изменить фото профиля',
@@ -683,6 +689,12 @@ class AppLocalizations {
           'Например: плов, манты, самса или Самарканд',
     },
     'en': {
+      'Tayyor ovqat vazni':
+          'Finished dish weight',
+      'Ml bilan kiritilgan masalliq bor. Tayyor ovqatni tortib, grammini kiriting.':
+          'An ingredient is measured in ml. Weigh the finished dish and enter its weight in grams.',
+      'Vazn tashlash variantlari yosh va minimal kaloriya chegarasiga qarab ko‘rsatiladi.':
+          'Weight-loss options depend on age and a minimum calorie threshold.',
       'Sizga mos sog‘lom hayot.': 'Healthy living at your pace.',
       'Profil rasmi': 'Profile photo',
       'Profil rasmini o‘zgartirish': 'Change profile photo',

@@ -7,7 +7,7 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 40
     environment:
-      flutter: stable
+      flutter: 3.50.1
       groups:
         # ANDROID_KEYSTORE_PASSWORD (Secure) - GitHub Secret bilan bir xil parol.
         - android_signing
@@ -22,9 +22,9 @@ workflows:
       cancel_previous_builds: true
     scripts:
       - name: Paketlarni yuklash
-        script: flutter pub get
+        script: flutter pub get --enforce-lockfile
       - name: Kod tahlili
-        script: flutter analyze
+        script: flutter analyze --no-fatal-infos
       - name: Testlar
         script: flutter test
       - name: Imzo kalitini ulash

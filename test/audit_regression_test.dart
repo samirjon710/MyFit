@@ -21,6 +21,30 @@ const food = FoodNutrition(
 );
 
 void main() {
+  test('calorie calculator suppresses below-floor and teen loss targets', () {
+    const calculator = CalorieNeedsCalculator();
+    final low = calculator.calculate(
+      age: 25,
+      sex: BiologicalSex.female,
+      heightCm: 150,
+      weightKg: 45,
+      activityFactor: 1.2,
+    );
+    expect(low.mildLoss, isNull);
+    expect(low.weightLoss, isNull);
+    expect(low.extremeLoss, isNull);
+
+    final teen = calculator.calculate(
+      age: 17,
+      sex: BiologicalSex.male,
+      heightCm: 175,
+      weightKg: 70,
+      activityFactor: 1.55,
+    );
+    expect(teen.maintenance, greaterThan(1500));
+    expect(teen.mildLoss, isNull);
+  });
+
   test('Changing an existing portion preserves its per-gram nutrients', () {
     final portion = food.forGrams(150).forGrams(200);
     expect(portion.calories, 400);

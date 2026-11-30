@@ -1,8 +1,44 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Device-local history shared by the two food search screens.
+/// Recent selections shared by the two food search screens.
 class SearchHistoryStore extends ChangeNotifier {
+  SearchHistoryStore() : _uid = null, _firestore = null;
+
+  SearchHistoryStore.forUser(String uid, {this._firestore}) : _uid = uid;
+
+  final String? _uid;
+  final FirebaseFirestore? _firestore;
+
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  Future<List<String>> _readOrUpdateAccount(
+    List<String> Function(List<String>)? change,
+  ) async {
+    final firestore = _firestore ?? FirebaseFirestore.instance;
+    final ref = firestore
+        .collection('users')
+        .doc(_uid!)
+        .collection('preferences')
+        .doc('food_search_history');
+    List<String> items(DocumentSnapshot<Map<String, dynamic>> snapshot) =>
+        (snapshot.data()?['items'] as List?)?.whereType<String>().toList() ??
+        [];
+    if (change == null) return items(await ref.get());
+    return firestore.runTransaction((transaction) async {
+      final next = change(items(await transaction.get(ref)));
+      transaction.set(ref, {'items': next});
+      return next;
+    });
+  }
+
   static final shared = SearchHistoryStore();
   // Older history included every intermediate and unsuccessful query.
   static const storageKey = 'myfit.food_search_history.v2';
@@ -16,19 +52,24 @@ class SearchHistoryStore extends ChangeNotifier {
     // Serialize reads and writes so rapid search/delete actions cannot resurrect
     // deleted entries or overwrite a newer query.
     _pending = _pending.then((_) async {
+      if (_disposed) return;
       try {
-        final prefs = await SharedPreferences.getInstance();
-        final stored = prefs.getStringList(storageKey) ?? <String>[];
-        final next = change == null ? stored : change(List.of(stored));
-        if (change != null && !await prefs.setStringList(storageKey, next)) {
-          throw StateError('History write failed');
+        if (_uid != null) {
+          _items = await _readOrUpdateAccount(change);
+        } else {
+          final prefs = await SharedPreferences.getInstance();
+          final stored = prefs.getStringList(storageKey) ?? <String>[];
+          final next = change == null ? stored : change(List.of(stored));
+          if (change != null && !await prefs.setStringList(storageKey, next)) {
+            throw StateError('History write failed');
+          }
+          _items = next;
         }
-        _items = next;
         failed = false;
       } catch (_) {
         failed = true;
       }
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     });
     return _pending;
   }

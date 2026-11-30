@@ -40,18 +40,28 @@ class _RetryLogs implements FoodLogService {
   bool fail = true;
   List<FoodNutrition> foods = [];
   int writes = 0;
+  final loadedDays = <DateTime>[];
   @override
-  Future<List<FoodNutrition>> loadToday(String uid) async {
+  Future<List<FoodNutrition>> loadDay(String uid, DateTime day) async {
+    loadedDays.add(day);
     if (fail) throw StateError('offline');
     return foods;
   }
 
   @override
-  Future<Map<DateTime, double>> loadCurrentWeekCalories(String uid) async => {};
+  Future<Map<DateTime, double>> loadWeekCalories(
+    String uid,
+    DateTime day,
+  ) async => {};
 
   @override
-  Future<void> saveToday(String uid, List<FoodNutrition> foods) async {
+  Future<List<FoodNutrition>> applyEdit(
+    String uid,
+    DateTime day,
+    FoodLogEdit edit,
+  ) async {
     writes++;
+    return foods;
   }
 
   @override
@@ -122,6 +132,33 @@ void main() {
     expect(find.text('Ovqatni skanerlash'), findsOneWidget);
     expect(logs.writes, 0);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('The open diary reloads when local midnight passes', (
+    tester,
+  ) async {
+    var now = DateTime(2026, 11, 30, 23, 59, 59);
+    final logs = _RetryLogs()..fail = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomePage(
+          authService: _SignedInAuth(),
+          profile: _profile,
+          foodLogService: logs,
+          now: () => now,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(logs.loadedDays, [DateTime(2026, 11, 30)]);
+
+    now = DateTime(2026, 12, 1);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(logs.loadedDays, [DateTime(2026, 11, 30), DateTime(2026, 12, 1)]);
+    expect(logs.writes, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets(

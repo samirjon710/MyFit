@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/food_nutrition.dart';
@@ -20,10 +22,6 @@ class FoodLogService {
         .doc(id);
   }
 
-  Future<List<FoodNutrition>> loadToday(String uid) async {
-    return loadDay(uid, DateTime.now());
-  }
-
   /// A single document-ID range query; no composite index is required.
   Future<Map<DateTime, List<FoodNutrition>>> loadRange(
     String uid,
@@ -43,27 +41,15 @@ class FoodLogService {
         .get();
     return {
       for (final doc in snapshot.docs)
-        DateTime.parse(doc.id): (doc.data()['foods'] as List<dynamic>? ?? [])
-            .map(
-              (item) =>
-                  FoodNutrition.fromMap(Map<String, dynamic>.from(item as Map)),
-            )
-            .toList(),
+        DateTime.parse(doc.id): _readFoods(
+          doc.data(),
+        ).map(FoodNutrition.fromMap).toList(),
     };
   }
 
   Future<List<FoodNutrition>> loadDay(String uid, DateTime day) async {
-    final snap = await _dayRef(uid, day).get();
-    final data = snap.data();
-    if (data == null) return const [];
-    final foods = data['foods'] as List<dynamic>? ?? const [];
-    return foods
-        .map((item) => FoodNutrition.fromMap(item as Map<String, dynamic>))
-        .toList();
-  }
-
-  Future<Map<DateTime, double>> loadCurrentWeekCalories(String uid) async {
-    return loadWeekCalories(uid, DateTime.now());
+    final snapshot = await _dayRef(uid, day).get();
+    return _readFoods(snapshot.data()).map(FoodNutrition.fromMap).toList();
   }
 
   Future<Map<DateTime, double>> loadWeekCalories(
@@ -101,10 +87,63 @@ class FoodLogService {
     });
   }
 
-  Future<void> saveToday(String uid, List<FoodNutrition> foods) {
-    return _dayRef(uid, DateTime.now()).set({
-      'foods': foods.map((food) => food.toMap()).toList(),
-      'updatedAt': FieldValue.serverTimestamp(),
+  static List<Map<String, dynamic>> _readFoods(Map<String, dynamic>? data) {
+    final foods = data?['foods'] as List<dynamic>? ?? const [];
+    return [
+      for (final (index, food) in foods.cast<Map>().indexed)
+        {
+          ...Map<String, dynamic>.from(food),
+          'logId': food['logId'] ?? 'legacy:$index',
+        },
+    ];
+  }
+
+  Future<List<FoodNutrition>> applyEdit(
+    String uid,
+    DateTime day,
+    FoodLogEdit edit,
+  ) {
+    final ref = _dayRef(uid, day);
+    return _firestore.runTransaction((transaction) async {
+      final snapshot = await transaction.get(ref);
+      final foods = edit.apply(_readFoods(snapshot.data()));
+      transaction.set(ref, {
+        'foods': foods,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      return foods.map(FoodNutrition.fromMap).toList();
     });
+  }
+}
+
+/// A retry reuses the same entry IDs and applies the same edit to the latest
+/// document. Older entries acquire IDs on the first edit to that day.
+class FoodLogEdit {
+  FoodLogEdit.add(Iterable<FoodNutrition> foods)
+    : _added = [
+        for (final food in foods) {...food.toMap(), 'logId': _newId()},
+      ],
+      _removedId = null;
+
+  FoodLogEdit.remove(String id) : _added = const [], _removedId = id;
+
+  final List<Map<String, dynamic>> _added;
+  final String? _removedId;
+
+  static final _random = Random.secure();
+
+  static String _newId() => List.generate(
+    4,
+    (_) => _random.nextInt(1 << 30).toRadixString(16).padLeft(8, '0'),
+  ).join();
+
+  List<Map<String, dynamic>> apply(List<Map<String, dynamic>> foods) {
+    final existing = foods.map((food) => food['logId']).toSet();
+    return [
+      ...foods.where(
+        (food) => _removedId == null || food['logId'] != _removedId,
+      ),
+      ..._added.where((food) => !existing.contains(food['logId'])),
+    ];
   }
 }
