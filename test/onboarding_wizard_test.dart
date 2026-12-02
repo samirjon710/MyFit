@@ -52,6 +52,17 @@ void main() {
     tester.view.physicalSize = const Size(390, 900);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+    Future<void> showKeyboardAndCheckButton() async {
+      const keyboardHeight = 320.0;
+      tester.view.viewInsets = const FakeViewPadding(bottom: keyboardHeight);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getBottomLeft(find.byKey(const Key('setup-continue'))).dy,
+        lessThanOrEqualTo(tester.view.physicalSize.height - keyboardHeight),
+      );
+    }
+
     final profiles = _SavingProfiles();
     await tester.pumpWidget(
       MaterialApp(
@@ -69,14 +80,22 @@ void main() {
     await tester.enterText(find.byKey(const Key('setup-first-name')), 'Ali');
     await tester.enterText(find.byKey(const Key('setup-last-name')), 'Valiyev');
     await tester.enterText(find.byKey(const Key('setup-age')), '25');
+    await showKeyboardAndCheckButton();
     await tester.tap(find.byKey(const Key('setup-continue')));
+    await tester.pumpAndSettle();
+
+    tester.view.resetViewInsets();
     await tester.pumpAndSettle();
 
     // 2: body measurements.
     expect(find.text('2 / 4 qadam'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('setup-height')), '180');
     await tester.enterText(find.byKey(const Key('setup-weight')), '80');
+    await showKeyboardAndCheckButton();
     await tester.tap(find.byKey(const Key('setup-continue')));
+    await tester.pumpAndSettle();
+
+    tester.view.resetViewInsets();
     await tester.pumpAndSettle();
 
     // 3: activity; back keeps the entered values.
