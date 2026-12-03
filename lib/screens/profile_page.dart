@@ -2,6 +2,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+
 import '../l10n/app_localizations.dart';
 import '../models/user_profile.dart';
 import '../services/phone_format.dart';
@@ -10,6 +11,7 @@ import '../services/profile_photo_picker.dart';
 import '../widgets/appearance_selector.dart';
 import '../widgets/profile_avatar.dart';
 import 'profile_editor_page.dart';
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -19,6 +21,7 @@ class ProfilePage extends StatefulWidget {
     required this.phoneNumber,
     required this.onSave,
     required this.onSignOut,
+    this.onDeleteAccount,
     this.onLocaleChanged,
     this.onThemeChanged,
     this.onPhotoUpload,
@@ -29,6 +32,7 @@ class ProfilePage extends StatefulWidget {
   final String phoneNumber;
   final Future<void> Function(UserProfile profile) onSave;
   final Future<void> Function() onSignOut;
+  final Future<void> Function()? onDeleteAccount;
   final ValueChanged<String>? onLocaleChanged;
   final ValueChanged<String>? onThemeChanged;
   final Future<String> Function(Uint8List bytes)? onPhotoUpload;
@@ -56,6 +60,40 @@ class _ProfilePageState extends State<ProfilePage> {
         behavior: SnackBarBehavior.floating,
       ),
     );
+  }
+
+  Future<void> _confirmDeletion() async {
+    if (_busy || _uploading) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(dialog.tr('Akkauntni o‘chirish')),
+        content: Text(
+          dialog.tr(
+            'Profilingiz, rasmingiz va ovqatlanish tarixingiz butunlay o‘chiriladi. Shu raqam bilan qayta kirsangiz, yangi profil ochasiz.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: Text(dialog.tr('Bekor qilish')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(dialog.tr('Ha, o‘chirish')),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    setState(() => _busy = true);
+    try {
+      await widget.onDeleteAccount!();
+    } catch (_) {
+      _message('Akkauntni o‘chirish tugallanmadi. Qayta urinib ko‘ring.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _photoOptions() async {
@@ -492,6 +530,13 @@ class _ProfilePageState extends State<ProfilePage> {
                   padding: const EdgeInsets.symmetric(vertical: 16),
                 ),
               ),
+              if (widget.onDeleteAccount != null)
+                TextButton.icon(
+                  onPressed: _busy || _uploading ? null : _confirmDeletion,
+                  icon: const Icon(Icons.delete_outline),
+                  label: Text(context.tr('Akkauntni o‘chirish')),
+                  style: TextButton.styleFrom(foregroundColor: colors.error),
+                ),
               const SizedBox(height: 10),
               Text(
                 'MYFIT',

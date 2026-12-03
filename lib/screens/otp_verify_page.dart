@@ -9,6 +9,7 @@ import '../services/auth_service.dart';
 import '../services/phone_format.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_ui.dart';
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 class OtpVerifyPage extends StatefulWidget {
@@ -175,6 +176,10 @@ class _OtpVerifyPageState extends State<OtpVerifyPage> {
         return context.tr('Juda ko‘p urinish. Keyinroq qayta urinib ko‘ring.');
       case 'network':
         return context.tr('Internet aloqasi yo‘q.');
+      case 'account-deleting':
+        return context.tr(
+          'Akkaunt o‘chirilmoqda. Birozdan keyin yangi kod so‘rang.',
+        );
       case 'user-disabled':
         return context.tr('Bu akkaunt bloklangan.');
       case 'sms-unavailable':

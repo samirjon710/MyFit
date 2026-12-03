@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
@@ -41,6 +42,40 @@ Future<void> openPhoto(WidgetTester tester, String action) async {
 }
 
 void main() {
+  testWidgets('account deletion requires explicit confirmation', (
+    tester,
+  ) async {
+    var deletes = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProfilePage(
+            profile: profile,
+            phoneNumber: '',
+            onSave: (_) async {},
+            onSignOut: () async {},
+            onDeleteAccount: () async {
+              deletes++;
+            },
+          ),
+        ),
+      ),
+    );
+    final button = find.text('Akkauntni o‘chirish');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bekor qilish'));
+    await tester.pumpAndSettle();
+    expect(deletes, 0);
+
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ha, o‘chirish'));
+    await tester.pumpAndSettle();
+    expect(deletes, 1);
+  });
+
   testWidgets(
     'gallery upload is single-flight, shows progress and updates avatar',
     (tester) async {

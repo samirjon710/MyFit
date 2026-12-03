@@ -71,7 +71,7 @@ export async function hmacKeyFromSecret(secret: string): Promise<CryptoKey> {
 const hex = (buffer: ArrayBuffer) =>
   Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, "0")).join("");
 
-async function sha256Hex(text: string) {
+export async function sha256Hex(text: string) {
   return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
 }
 
@@ -228,8 +228,12 @@ export async function verifySmsCode(deps: SmsDeps, body: unknown) {
 
   try {
     const uid = await deps.identity.uidForPhone(`+${phone}`);
+    if (await deps.db.get(`account_deletions/${uid}`)) {
+      throw new ApiError(409, "account-deleting", "Account deletion in progress");
+    }
     return { customToken: await deps.identity.customToken(uid) };
   } catch (error) {
+    if (error instanceof ApiError && error.reason === "account-deleting") throw error;
     // Sign-in failed on our side: give the code back so the user can retry
     // it (same expiry; the wrong-attempt counter is unchanged).
     try {
