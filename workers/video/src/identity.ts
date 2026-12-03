@@ -110,6 +110,19 @@ export class IdentityRest implements IdentityApi {
     return String(user.localId);
   }
 
+  async phoneForUid(uid: string): Promise<string | undefined> {
+    const { response, json } = await this.post("/accounts:lookup", {localId: [uid]});
+    if (!response.ok) throw unavailable("auth-unavailable", "Account lookup failed");
+    return json.users?.[0]?.phoneNumber;
+  }
+
+  async deleteUid(uid: string) {
+    const {response, json} = await this.post("/accounts:delete", {localId: uid});
+    if (!response.ok && json.error?.message !== "USER_NOT_FOUND") {
+      throw unavailable("auth-unavailable", "Account removal failed");
+    }
+  }
+
   async uidForPhone(phone: string): Promise<string> {
     const existing = await this.lookup(phone);
     if (existing) return existing;

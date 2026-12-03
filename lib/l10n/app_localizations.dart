@@ -164,6 +164,13 @@ class AppLocalizations {
       'Yuqori faollik': 'Высокая активность',
       'Profilni tahrirlash': 'Редактировать профиль',
       'Akkauntdan chiqish': 'Выйти из аккаунта',
+      'Akkauntni o‘chirish': 'Удалить аккаунт',
+      'Akkaunt o‘chirilmoqda. Birozdan keyin yangi kod so‘rang.':
+          'Аккаунт удаляется. Запросите новый код чуть позже.',
+      'Profilingiz, rasmingiz va ovqatlanish tarixingiz butunlay o‘chiriladi. Shu raqam bilan qayta kirsangiz, yangi profil ochasiz.': 'Ваш профиль, фото и дневник питания будут удалены безвозвратно. При повторном входе с этим номером вы создадите новый профиль.',
+      'Ha, o‘chirish': 'Да, удалить',
+      'Akkauntni o‘chirish tugallanmadi. Qayta urinib ko‘ring.':
+          'Не удалось завершить удаление аккаунта. Попробуйте ещё раз.',
       'Til': 'Язык',
       'Ilova tili': 'Язык приложения',
       'O‘zbekcha': 'Узбекский',
@@ -814,6 +821,13 @@ class AppLocalizations {
       'Yuqori faollik': 'High activity',
       'Profilni tahrirlash': 'Edit profile',
       'Akkauntdan chiqish': 'Sign out',
+      'Akkauntni o‘chirish': 'Delete account',
+      'Akkaunt o‘chirilmoqda. Birozdan keyin yangi kod so‘rang.':
+          'Account deletion is in progress. Request a new code shortly.',
+      'Profilingiz, rasmingiz va ovqatlanish tarixingiz butunlay o‘chiriladi. Shu raqam bilan qayta kirsangiz, yangi profil ochasiz.': 'Your profile, photo, and food history will be permanently deleted. Signing in with this number again will create a new profile.',
+      'Ha, o‘chirish': 'Yes, delete',
+      'Akkauntni o‘chirish tugallanmadi. Qayta urinib ko‘ring.':
+          'Account deletion did not finish. Please try again.',
       'Til': 'Language',
       'Ilova tili': 'App language',
       'O‘zbekcha': 'Uzbek',

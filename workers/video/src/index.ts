@@ -2,6 +2,7 @@ import { FirebaseTokenVerifier } from "./auth";
 import { ApiError } from "./errors";
 import { FirestoreRest, parseServiceAccount, type FirestoreApi } from "./firestore";
 import { edgeFoodCache, lookupBarcode, searchFoods, type FoodDeps } from "./food";
+import { deleteAccount, resumeDeletions } from "./account";
 import { IdentityRest, type IdentityApi } from "./identity";
 import { presignPut } from "./presign";
 import {
@@ -94,7 +95,7 @@ export function r2ProfileBucket(bucket: R2Bucket): ProfileBucket {
 
 // Per-isolate singletons keep the JWKS and OAuth token caches warm.
 let verifier: FirebaseTokenVerifier | null = null;
-let firestore: { key: string; api: FirestoreApi } | null = null;
+let firestore: { key: string; api: FirestoreRest } | null = null;
 
 function tokenVerifier(env: Env) {
   verifier ??= new FirebaseTokenVerifier(env.FIREBASE_PROJECT_ID);
@@ -103,7 +104,7 @@ function tokenVerifier(env: Env) {
 
 /** Built lazily, after the token is verified, so a bad secret never turns
  *  unauthenticated requests into 500s. */
-function firestoreApi(env: Env): FirestoreApi {
+function firestoreApi(env: Env): FirestoreRest {
   const key = `${env.FIREBASE_PROJECT_ID}|${env.FIREBASE_SERVICE_ACCOUNT?.length}`;
   if (!firestore || firestore.key !== key) {
     firestore = {
@@ -150,6 +151,14 @@ function smsDeps(env: Env): SmsDeps {
 }
 
 /** Defers every Firestore call to [firestoreApi]. */
+function accountDeps(env: Env) {
+  return {
+    db: firestoreApi(env),
+    identity: new IdentityRest(env.FIREBASE_PROJECT_ID, parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT)),
+    profile: {bucket: r2ProfileBucket(env.VIDEOS), publicBaseUrl: env.R2_PUBLIC_BASE_URL},
+  };
+}
+
 function lazyFirestore(env: Env): FirestoreApi {
   return {
     get: (path, tx) => firestoreApi(env).get(path, tx),
@@ -225,7 +234,7 @@ export async function handle(
   const profileRoutes = ["/profile/upload", "/profile/delete"];
   const smsRoutes = ["/auth/sms/send", "/auth/sms/verify"];
   const foodRoutes = ["/food/barcode", "/food/search"];
-  const routes = [...videoRoutes, ...profileRoutes, ...smsRoutes, ...foodRoutes];
+  const routes = ["/account/delete", ...videoRoutes, ...profileRoutes, ...smsRoutes, ...foodRoutes];
   try {
     if (!routes.includes(pathname)) {
       throw new ApiError(404, "not-found", "Unknown endpoint");
@@ -251,6 +260,12 @@ export async function handle(
     const verify =
       override?.verify ?? ((header: string | null) => tokenVerifier(env).verify(header));
 
+    if (pathname === "/account/delete") {
+      const {uid} = await verify(request.headers.get("authorization"));
+      await deleteAccount(accountDeps(env), uid);
+      return json({deleted: true}, 200, cors);
+    }
+
     if (foodRoutes.includes(pathname)) {
       // Any signed-in user; protects the Calorie API quota.
       await verify(request.headers.get("authorization"));
@@ -269,6 +284,7 @@ export async function handle(
       const { uid } = await verify(request.headers.get("authorization"));
       const profile: ProfileDeps = override?.profile ?? {
         bucket: r2ProfileBucket(env.VIDEOS),
+        deletionStarted: async (id) => !!(await firestoreApi(env).get(`account_deletions/${id}`)),
         publicBaseUrl: env.R2_PUBLIC_BASE_URL,
       };
       const result =
@@ -336,5 +352,6 @@ export async function handle(
 }
 
 export default {
+  scheduled: async (_event, env) => resumeDeletions(accountDeps(env)),
   fetch: (request, env) => handle(request, env),
 } satisfies ExportedHandler<Env>;

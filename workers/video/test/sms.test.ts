@@ -90,6 +90,19 @@ describe("SMS sign-in", () => {
     expect(again).toMatchObject({ status: 410, reason: "code-expired" });
   });
 
+  it("blocks the old UID during cleanup and signs the same phone into a fresh UID afterwards", async () => {
+    const h = harness();
+    const phone = "998901234567";
+    const verify = () => h.call("/auth/sms/verify", {phone, code: "123456"});
+    h.db.docs.set("account_deletions/existing-uid", {stage: "pending"});
+    await h.call("/auth/sms/send", {phone});
+    expect((await verify()).reason).toBe("account-deleting");
+    h.identity.users.delete("+" + phone);
+    h.advance(65_000);
+    await h.call("/auth/sms/send", {phone});
+    expect((await verify()).json.customToken).toBe("custom-token-for-new-0");
+  });
+
   it("keeps the code usable when Firebase sign-in fails", async () => {
     const h = harness();
     await h.call("/auth/sms/send", { phone: "998901234567" });

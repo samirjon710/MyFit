@@ -461,6 +461,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               return _profileService.removeProfilePhoto(uid);
             },
             onSignOut: widget.authService.signOut,
+            onDeleteAccount: widget.authService.deleteAccount,
             onLocaleChanged: widget.onLocaleChanged ?? (_) {},
             onThemeChanged: widget.onThemeChanged,
           )

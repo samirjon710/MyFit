@@ -75,7 +75,11 @@ class AuthService {
     return _auth.signInWithCustomToken(token);
   }
 
-  Future<Map<String, dynamic>> _post(String path, Object body) async {
+  Future<Map<String, dynamic>> _post(
+    String path,
+    Object body, {
+    String? token,
+  }) async {
     final base = _apiBase.trim().replaceAll(RegExp(r'/+$'), '');
     final httpClient = client ?? http.Client();
     try {
@@ -84,7 +88,10 @@ class AuthService {
         response = await httpClient
             .post(
               Uri.parse('$base$path'),
-              headers: const {'Content-Type': 'application/json'},
+              headers: {
+                'Content-Type': 'application/json',
+                if (token != null) 'Authorization': 'Bearer $token',
+              },
               body: jsonEncode(body),
             )
             .timeout(const Duration(seconds: 30));
@@ -119,6 +126,15 @@ class AuthService {
     } finally {
       if (client == null) httpClient.close();
     }
+  }
+
+  Future<void> deleteAccount() async {
+    final user = currentUser;
+    if (user == null) throw StateError('Sign in required');
+    final token = await user.getIdToken();
+    if (token == null) throw StateError('Sign in required');
+    await _post('/account/delete', const {}, token: token);
+    if (currentUser?.uid == user.uid) await signOut();
   }
 
   Future<void> signOut() => _auth.signOut();

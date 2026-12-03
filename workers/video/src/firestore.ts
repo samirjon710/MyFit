@@ -232,6 +232,32 @@ export class FirestoreRest implements FirestoreApi {
     };
   }
 
+  // List just document IDs, including missing parent documents with children.
+  async listIds(path: string, pageToken = "") {
+    const query = new URLSearchParams({pageSize: "200", showMissing: "true", fields: "documents/name,nextPageToken", pageToken});
+    const response = await this.call(this.url(`/${path}?${query}`));
+    if (!response.ok) return this.fail(response, "listDocuments");
+    const result = await response.json() as {documents?: {name: string}[]; nextPageToken?: string};
+    return {ids: (result.documents ?? []).map(doc => doc.name.split("/").pop()!), next: result.nextPageToken};
+  }
+
+  async matchingIds(collection: string, field: string, value: string) {
+    const parts = collection.split("/");
+    const collectionId = parts.pop()!;
+    const parent = parts.length ? "/" + parts.join("/") : "";
+    const response = await this.call(this.url(parent + ":runQuery"), {
+      method: "POST",
+      body: JSON.stringify({structuredQuery: {
+        from: [{collectionId}], select: {fields: [{fieldPath: "__name__"}]},
+        where: {fieldFilter: {field: {fieldPath: field}, op: "EQUAL", value: {stringValue: value}}},
+        limit: 200,
+      }}),
+    });
+    if (!response.ok) return this.fail(response, "runQuery");
+    const rows = await response.json() as {document?: {name: string}}[];
+    return rows.flatMap(row => row.document ? [row.document.name.split("/").pop()!] : []);
+  }
+
   async lastLessonOrder(courseId: string, transaction?: string) {
     const response = await this.call(this.url(`/courses/${courseId}:runQuery`), {
       method: "POST",

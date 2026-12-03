@@ -2,24 +2,25 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    function activeOwner(userId) {
+      return request.auth != null && request.auth.uid == userId
+        && !exists(/databases/$(database)/documents/account_deletions/$(userId));
+    }
     match /users/{userId} {
-      allow read, create, update: if request.auth != null
-        && request.auth.uid == userId;
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow create, update: if activeOwner(userId);
       allow delete: if false;
 
       match /custom_foods/{foodId} {
-        allow read, write: if request.auth != null
-          && request.auth.uid == userId;
+        allow read, write: if activeOwner(userId);
       }
 
       match /preferences/food_search_history {
-        allow read, write: if request.auth != null
-          && request.auth.uid == userId;
+        allow read, write: if activeOwner(userId);
       }
 
       match /food_logs/{dayId} {
-        allow read, write: if request.auth != null
-          && request.auth.uid == userId;
+        allow read, write: if activeOwner(userId);
       }
     }
 

@@ -59,7 +59,7 @@ function harness() {
     throw unauthenticated("sign-in-required", "Missing bearer token");
   };
   const run = (request: Request) => handle(request, env, { verify, deps: video, profile });
-  return { bucket, run, db };
+  return { bucket, run, db, profile };
 }
 
 function upload(
@@ -172,6 +172,22 @@ describe("profile photos", () => {
     const h = harness();
     expect((await result(await h.run(upload(PNG, { token: "alice" })))).status).toBe(200);
     expect(h.db.docs.size).toBe(0);
+  });
+
+  it("deletes multiple pages of photos without touching another account", async () => {
+    const h = harness();
+    for (let i = 0; i < 205; i++) await h.bucket.put(`profile-images/alice/${i}`, PNG, "image/png");
+    await h.bucket.put("profile-images/bob/1", PNG, "image/png");
+    expect((await result(await h.run(remove("alice")))).json).toEqual({ deleted: 205 });
+    expect([...h.bucket.objects.keys()]).toEqual(["profile-images/bob/1"]);
+  });
+
+  it("removes an upload racing with account deletion", async () => {
+    const h = harness();
+    let checks = 0;
+    h.profile.deletionStarted = async () => ++checks > 1;
+    expect((await h.run(upload(PNG, { token: "alice" }))).status).toBe(403);
+    expect(h.bucket.objects.size).toBe(0);
   });
 
   it("detects image types by magic bytes", () => {

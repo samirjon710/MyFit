@@ -31,6 +31,7 @@ export interface ProfileDeps {
   bucket: ProfileBucket;
   publicBaseUrl: string;
   now?: () => Date;
+  deletionStarted?: (uid: string) => Promise<boolean>;
   randomSuffix?: () => string;
 }
 
@@ -122,6 +123,7 @@ export async function uploadProfileImage(
     throw new ApiError(413, "too-large", "Image is larger than 5 MB");
   }
 
+  if (await deps.deletionStarted?.(uid)) throw forbidden("account-deleted", "Account deletion started");
   const bytes = await readLimited(request.body, MAX_PROFILE_IMAGE_BYTES);
   if (bytes.length === 0) throw invalid("empty-file", "Image is empty");
   if (sniffImageType(bytes) !== declaredType) {
@@ -134,6 +136,12 @@ export async function uploadProfileImage(
     await deps.bucket.put(objectKey, bytes, declaredType);
   } catch {
     throw unavailable("storage-unavailable", "Image storage is unavailable");
+  }
+
+  // A deletion can start while the request body is being uploaded.
+  if (await deps.deletionStarted?.(uid)) {
+    await deps.bucket.delete([objectKey]);
+    throw forbidden("account-deleted", "Account deletion started");
   }
 
   // Keep only the newest photo of this user (never touches other prefixes).
@@ -164,14 +172,16 @@ export async function deleteProfileImages(
     body && typeof body === "object" ? (body as Record<string, unknown>).uid : undefined;
   assertOwnUid(uid, requested);
   const prefix = profilePrefix(uid);
-  let keys: string[];
+  let deleted = 0;
   try {
-    keys = (await deps.bucket.list(prefix, MAX_LISTED)).filter((key) =>
-      key.startsWith(prefix),
-    );
-    if (keys.length) await deps.bucket.delete(keys);
+    while (true) {
+      const keys = (await deps.bucket.list(prefix, MAX_LISTED)).filter((key) => key.startsWith(prefix));
+      if (!keys.length) break;
+      await deps.bucket.delete(keys);
+      deleted += keys.length;
+    }
   } catch {
     throw unavailable("storage-unavailable", "Image storage is unavailable");
   }
-  return { deleted: keys.length };
+  return { deleted };
 }
