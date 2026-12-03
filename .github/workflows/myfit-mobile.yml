@@ -39,7 +39,7 @@ jobs:
           if-no-files-found: error
   ios:
     if: inputs.target == 'iOS TestFlight'
-    runs-on: macos-15
+    runs-on: macos-26
     concurrency: myfit-testflight
     steps:
       - uses: actions/checkout@v4
